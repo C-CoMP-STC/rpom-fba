@@ -5,6 +5,7 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.11,<3.12"
 dependencies = [
+    "altair>=6.2.1",
     "cobra==0.29.0",
     "gem2cue",
     "gitpython>=3.1.45",
