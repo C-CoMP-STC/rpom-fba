@@ -24,7 +24,7 @@ def model_to_network(model):
              "reaction" : rxn.reaction,
              "gpr" : rxn.gene_reaction_rule,
              "lower" : rxn.lower_bound,
-             "lower" : rxn.upper_bound,
+             "upper" : rxn.upper_bound,
              "boundary" : rxn in model.boundary
         })
         for rxn in model.reactions

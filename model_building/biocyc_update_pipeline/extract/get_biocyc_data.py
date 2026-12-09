@@ -2,7 +2,6 @@ import pickle
 import requests
 import warnings
 import xmltodict
-from getpass import getpass
 from utils.biocyc import get_session
 from urllib.parse import quote_plus
 
@@ -147,8 +146,8 @@ def get_metabolites_from(orgid, met_ids, session=None, detail="full"):
         except requests.HTTPError as e:
             print(f"Error retrieving metabolite {met_id}: {e}")
             continue
-        except KeyError as e:
-            print(f"Error parsing metabolite {met_id}: {list(xmltodict.parse(r.text)["ptools-xml"].keys())}")
+        except KeyError:
+            print(f"Error parsing metabolite {met_id}: {list(xmltodict.parse(r.text)['ptools-xml'].keys())}")
             continue
 
     return metabolites

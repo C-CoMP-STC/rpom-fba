@@ -1,0 +1,33 @@
+{
+    "BaseModel": "base_model/Rpom_05.xml",
+    "MetaData": null,
+    "BiomassObjective": "hwa",
+    "SetMedium": "data/media/L1_minimal_medium.json",
+    "AddMetabolites": null,
+    "RemoveMetabolites": [
+        "model_building/metabolites/remove/*.json"
+    ],
+    "AddReactions": [
+        "model_building/reactions/add/*.json"
+    ],
+    "BioCycUpdates" : {
+        "template": "model_building/biocyc_update_pipeline/templates/template.xlsx",
+        "warnings": false
+    },
+    "ModifyReactions": [
+        "model_building/reactions/corrections/*.json"
+    ],
+
+    "AnnotateReactions": "model_building/reaction_annotations.pkl",
+    "RemoveReactions": [
+        "model_building/reactions/remove/*.json"
+    ],
+    "MaintenanceFlux": 25,
+    "RemoveOrphans": null,
+    "DeadEnds": {
+        "remove": true
+    },
+    "LogMACAW": null,
+    "NetworkChecks": null,
+    "SanityChecks": null
+}

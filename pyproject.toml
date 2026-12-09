@@ -5,6 +5,7 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.11,<3.12"
 dependencies = [
+    "altair>=6.2.1",
     "cobra==0.29.0",
     "gem2cue",
     "gitpython>=3.1.45",
@@ -17,6 +18,7 @@ dependencies = [
     "molmass>=2025.9.4",
     "openpyxl>=3.1.5",
     "pandas==2.0.3",
+    "pandera<0.24",
     "parse>=1.20.2",
     "pint>=0.25.2",
     "plotly>=6.4.0",
@@ -32,3 +34,26 @@ dependencies = [
 [tool.uv.sources]
 gem2cue = { git = "https://github.com/C-CoMP-STC/GEM2CUE.git" }
 macaw = { git = "https://github.com/Devlin-Moyer/macaw.git", rev = "main" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# test_yield.py is an analysis script (no test functions) with a stale import; revisit in Phase 2
+addopts = "--ignore=tests/test_yield.py"
+
+[dependency-groups]
+dev = [
+    "pre-commit>=4.7.0",
+    "ruff==0.17.6",
+]
+
+[tool.ruff]
+target-version = "py311"
+# Notebooks are excluded until the Phase 4 cleanup; revisit then.
+extend-exclude = ["*.ipynb"]
+# Apply excludes even when pre-commit passes file paths explicitly
+force-exclude = true
+
+[tool.ruff.lint]
+# Core error-catching rules only (pyflakes + syntax/statement errors).
+# Formatting (`ruff format`) is deferred to a single repo-wide commit after Phase 4.
+select = ["E4", "E7", "E9", "F"]

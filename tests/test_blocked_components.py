@@ -6,17 +6,21 @@ from cobra.io import read_sbml_model
 from tests.testing_utils import TEST_MODEL, run_all_tests_in_object
 from utils.cobra_utils import set_active_bound
 
+# Glucose uptake rate (mmol/gDCW/h) used by the SanityChecks stage and model_to_dfs
+GLUCOSE_UPTAKE = 5.44
+BIOMASS_ID = "Rpom_hwa_biomass"
+
 
 class TestBlockedComponents():
     model = read_sbml_model(TEST_MODEL)
 
     ex_glc = model.reactions.get_by_id("EX_glc")
-    set_active_bound(ex_glc, abs(float(ex_glc.notes["Experimental rate"])))
+    set_active_bound(ex_glc, GLUCOSE_UPTAKE)
 
     def test_blocked_biomass(self):
         # Returns True if biomass can be produced, otherwise a
         # dictionary of {precursor: Status, products: Status}
-        can_produce_biomass = assess(self.model, "RPOM_provisional_biomass")
+        can_produce_biomass = assess(self.model, BIOMASS_ID)
         message = ""
         if isinstance(can_produce_biomass, dict):
             if isinstance(can_produce_biomass['precursors'], dict):
@@ -32,13 +36,13 @@ class TestBlockedComponents():
     @pytest.mark.parametrize("component,coefficient",
                              (model
                               .reactions
-                              .get_by_id("RPOM_provisional_biomass")
+                              .get_by_id(BIOMASS_ID)
                               .metabolites
                               .items()))
     def test_biomass_component(self, component, coefficient):
         with self.model as model:
             model.reactions.get_by_id(
-                "RPOM_provisional_biomass").bounds = (0, 0)
+                BIOMASS_ID).bounds = (0, 0)
 
             single_metabolite_objective = Reaction(f"{component.id}_objective")
             single_metabolite_objective.add_metabolites({
@@ -57,7 +61,7 @@ def main():
     tests = TestBlockedComponents()
     run_all_tests_in_object(tests,
                             test_params={
-                                "test_biomass_component": tests.model.reactions.get_by_id("RPOM_provisional_biomass").metabolites.items()
+                                "test_biomass_component": tests.model.reactions.get_by_id(BIOMASS_ID).metabolites.items()
                             })
 
 
