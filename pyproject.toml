@@ -37,6 +37,8 @@ macaw = { git = "https://github.com/Devlin-Moyer/macaw.git", rev = "main" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Import from the repo root regardless of the checkout directory name
+pythonpath = ["."]
 # test_yield.py is an analysis script (no test functions) with a stale import; revisit in Phase 2
 addopts = "--ignore=tests/test_yield.py"
 markers = [

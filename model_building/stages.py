@@ -157,7 +157,7 @@ class RemoveMetabolites(Stage):
         # Collect metabolites from all files
         mets_to_remove = []
         for path in params:
-            for filepath in root.glob(path):
+            for filepath in sorted(root.glob(path)):  # sorted: apply files in a stable order
                 with open(filepath, "r") as f:
                     met_ids = json.load(f)
                     for met_id in met_ids:
@@ -188,7 +188,7 @@ class AddReactions(Stage):
         # Collect reactions from all files
         reactions_to_add = []
         for path in params:
-            for filepath in root.glob(path):
+            for filepath in sorted(root.glob(path)):  # sorted: apply files in a stable order
                 with open(filepath, "r") as f:
                     reactions_to_add += json.load(f)
 
@@ -254,7 +254,7 @@ class RemoveReactions(Stage):
         # Collect reactions from all files
         reactions_to_remove = []
         for path in params:
-            for filepath in root.glob(path):
+            for filepath in sorted(root.glob(path)):  # sorted: apply files in a stable order
                 with open(filepath, "r") as f:
                     reactions_to_remove += json.load(f)
 
@@ -276,7 +276,7 @@ class ModifyReactions(Stage):
         # Collect reactions to modify from all files
         reactions_to_change = []
         for path in params:
-            for filepath in root.glob(path):
+            for filepath in sorted(root.glob(path)):  # sorted: apply files in a stable order
                 with open(filepath, "r") as f:
                     reactions_to_change += json.load(f)
 
