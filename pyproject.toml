@@ -39,6 +39,14 @@ macaw = { git = "https://github.com/Devlin-Moyer/macaw.git", rev = "main" }
 testpaths = ["tests"]
 # test_yield.py is an analysis script (no test functions) with a stale import; revisit in Phase 2
 addopts = "--ignore=tests/test_yield.py"
+markers = [
+    "slow: rebuilds the model or is otherwise slow (deselect with '-m \"not slow\"')",
+]
+filterwarnings = [
+    # cobra/optlang/pandas deprecation noise; keep our own warnings (e.g. resolved known issues)
+    "ignore::DeprecationWarning",
+    "ignore::FutureWarning",
+]
 
 [dependency-groups]
 dev = [

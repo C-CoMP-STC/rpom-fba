@@ -16,13 +16,20 @@ All scripts use imports relative to the repo root (`from utils.cobra_utils impor
 uv sync
 uv run python -m model_building.model_factory                      # build with the default blueprint -> model/Rpom_05.{xml,json,xlsx}
 uv run python -m model_building.model_factory <blueprint.json> -o model/<name>.xml
-uv run pytest tests/                                               # tests load model/Rpom_05.xml (tests/testing_utils.py:TEST_MODEL)
-uv run pytest tests/test_mass_balance.py::TestMassBalance::test_mass_balance
+uv run pytest                                                      # tests load model/Rpom_05.xml (tests/testing_utils.py:TEST_MODEL)
+uv run pytest -m "not slow"                                        # skip the rebuild-and-compare test
+uv run pytest tests/test_sanity.py::test_growth
+uv run python -m tests.known_issues                                # regenerate known-issue allowlists from the current model
+uv run memote report snapshot model/Rpom_05.xml --filename out/memote.html
 ```
 
-Tests check the built model, not the code. Each test module also has a `main()`, so it can be run as a script. `tests/test_yield.py` and `tests/reaction_essentiality.py` are analysis scripts and are not collected by pytest.
+Most tests check the committed model `model/Rpom_05.xml`, using the session-scoped `model` fixture in `tests/conftest.py`. A test that changes the model must do so inside `with model:`. `tests/test_build_reproducibility.py` (marked `slow`) rebuilds the model from `Rpom_05_hwa.json` without the report-only stages and diffs it against the committed model (`tests/model_comparison.py`). If a change to the model is intended, rebuild and commit `model/Rpom_05.xml` in the same change.
 
-No linter or formatter is configured.
+Validation logic lives in `model_building/validation.py` and is shared by the report-only pipeline stages (`SanityChecks`, `CheckCompartments`, `NetworkChecks`, `DeadEnds`, `LogMACAW`) and by the tests. Put new checks there, not inline in a stage. The MACAW dead-end and loop tests and the connectivity test compare against allowlists in `tests/known_issues/*.json`. They fail when a reaction not on the list is flagged, and warn when a listed reaction is no longer flagged. Regenerate the lists only after reviewing that the change is expected.
+
+`tests/test_yield.py` and `tests/reaction_essentiality.py` are analysis scripts and are not collected by pytest. CI (`.github/workflows/ci.yml`) runs pytest; `.github/workflows/memote.yml` posts a report-only memote score on PRs.
+
+Ruff runs as a pre-commit hook (`ruff check --fix`, core rules only, notebooks excluded; config in `pyproject.toml`). `ruff format` is not enabled yet. Install the hook with `uv run pre-commit install`.
 
 ## Model building pipeline (`model_building/`)
 
