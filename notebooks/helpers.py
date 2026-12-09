@@ -2,7 +2,6 @@ import sys
 if ".." not in sys.path:
     sys.path.append("..")
     
-import cobra
 from cobra.io import read_sbml_model
 # default model choice
 model = read_sbml_model("../model/Rpom_05.xml")
@@ -16,14 +15,14 @@ def check_essential_rxn(rxn_id, model=model):
         model.reactions.get_by_id("EX_glc").bounds = (-5.44, 0)
 
         sol = model.optimize()
-        print(f"Growth rate with " + rxn_id + f": {sol.objective_value:.4f} 1/hr")
+        print("Growth rate with " + rxn_id + f": {sol.objective_value:.4f} 1/hr")
         baseline_flux = sol.fluxes[essential_rxn.id]
-        print(f"Flux through " + rxn_id + f": {baseline_flux}\n")
+        print("Flux through " + rxn_id + f": {baseline_flux}\n")
 
         essential_rxn.knock_out()
 
         sol = model.optimize()
-        print(f"Growth rate without " + rxn_id + f": {sol.objective_value:.4f} 1/hr")
+        print("Growth rate without " + rxn_id + f": {sol.objective_value:.4f} 1/hr")
     if sol.objective_value == 0:
         return True, baseline_flux
     else:
@@ -35,12 +34,12 @@ def check_essential_metabolite(metabolite_id, model=model):
         model.reactions.get_by_id("EX_glc").bounds = (-5.44, 0)
 
         sol = model.optimize()
-        print(f"Growth rate with " + metabolite_id + f": {sol.objective_value:.4f} 1/hr")
+        print("Growth rate with " + metabolite_id + f": {sol.objective_value:.4f} 1/hr")
         
         for r in essential_metabolite.reactions:
             r.knock_out()
         sol = model.optimize()
-        print(f"Growth rate without " + metabolite_id + f": {sol.objective_value:.4f} 1/hr")
+        print("Growth rate without " + metabolite_id + f": {sol.objective_value:.4f} 1/hr")
         
     if sol.objective_value == 0:
         return True
@@ -64,7 +63,7 @@ def add_source(rxn_id, to_add_id, model=model):
 
         # Baseline growth rate is 0, with tptase knocked out
         sol = model.optimize()
-        is_essential, baseline_flux = check_essential_rxn(rxn_id)
+        is_essential, baseline_flux = check_essential_rxn(rxn_id, model=model)
 
         essential_rxn.knock_out()
         # Does adding free to_add fix things?
@@ -72,7 +71,7 @@ def add_source(rxn_id, to_add_id, model=model):
             model.metabolites.get_by_id(to_add_id),
             type="sink",
             reaction_id=to_add_id + "_source",
-            lb=-1 * baseline_flux,  # Set to exactly the lost flux from above!
+            lb=-abs(baseline_flux),  # Set to exactly the lost flux from above!
             ub=0
         )
         print(f"New reaction: {source.id}\n\t{source.reaction}\t\t{source.bounds}")
@@ -88,7 +87,7 @@ def add_sink(rxn_id, to_sink_id, model=model):
 
         # Baseline growth rate is 0, with tptase knocked out
         sol = model.optimize()
-        (is_essential, baseline_flux) = check_essential_rxn(rxn_id)
+        (is_essential, baseline_flux) = check_essential_rxn(rxn_id, model=model)
 
         essential_rxn.knock_out()
         # Does adding free to_add fix things?
@@ -96,7 +95,7 @@ def add_sink(rxn_id, to_sink_id, model=model):
             model.metabolites.get_by_id(to_sink_id),
             type="sink",
             reaction_id=to_sink_id + "_sink",
-            ub=baseline_flux,  # Set to exactly the lost flux from above!
+            ub=abs(baseline_flux),  # Set to exactly the lost flux from above!
             lb=0
         )
         print(f"New reaction: {sink.id}\n\t{sink.reaction}\t\t{sink.bounds}")
@@ -108,16 +107,14 @@ def add_sink(rxn_id, to_sink_id, model=model):
 def get_metabolite_reactions(met_id, model=model, verbose=True): 
     met = model.metabolites.get_by_id(met_id)
 
-    rxns = list(met.reactions)          # list of reactions
-    rxn_ids = [r.id for r in rxns]      # just IDs
     consuming = [r for r in met.reactions if r.metabolites[met] < 0]
     producing = [r for r in met.reactions if r.metabolites[met] > 0]
 
     if verbose:
-        print(f"Consuming reactions:")
+        print("Consuming reactions:")
         for rxn in consuming:
             print(f"\t{rxn.id}: {rxn.reaction}")
-        print(f"Producing reactions:")
+        print("Producing reactions:")
         for rxn in producing:
             print(f"\t{rxn.id}: {rxn.reaction}")
         print()
@@ -132,7 +129,7 @@ def add_source_and_sink(rxn_id, to_add_id, to_sink_id, model=model):
 
         # Baseline growth rate is 0, with tptase knocked out
         sol = model.optimize()
-        is_essential, baseline_flux = check_essential_rxn(rxn_id)
+        is_essential, baseline_flux = check_essential_rxn(rxn_id, model=model)
 
         essential_rxn.knock_out()
         # Does adding free to_add fix things?
@@ -140,7 +137,7 @@ def add_source_and_sink(rxn_id, to_add_id, to_sink_id, model=model):
             model.metabolites.get_by_id(to_add_id),
             type="sink",
             reaction_id=to_add_id + "_source",
-            lb=-1 * baseline_flux,  # Set to exactly the lost flux from above!
+            lb=-abs(baseline_flux),  # Set to exactly the lost flux from above!
             ub=0
         )
         print(f"New reaction: {source.id}\n\t{source.reaction}\t\t{source.bounds}")
@@ -149,7 +146,7 @@ def add_source_and_sink(rxn_id, to_add_id, to_sink_id, model=model):
             model.metabolites.get_by_id(to_sink_id),
             type="sink",
             reaction_id=to_sink_id + "_sink",
-            ub=baseline_flux,  # Set to exactly the lost flux from above!
+            ub=abs(baseline_flux),  # Set to exactly the lost flux from above!
             lb=0
         )
         print(f"New reaction: {sink.id}\n\t{sink.reaction}\t\t{sink.bounds}")
@@ -165,7 +162,7 @@ def add_many_source_and_sink(rxn_id, to_add_ids, to_sink_ids, model=model):
 
         # Baseline growth rate is 0, with tptase knocked out
         sol = model.optimize()
-        is_essential, baseline_flux = check_essential_rxn(rxn_id)
+        is_essential, baseline_flux = check_essential_rxn(rxn_id, model=model)
 
         essential_rxn.knock_out()
         # Does adding free to_add fix things?
@@ -174,7 +171,7 @@ def add_many_source_and_sink(rxn_id, to_add_ids, to_sink_ids, model=model):
                 model.metabolites.get_by_id(to_add_id),
                 type="sink",
                 reaction_id=to_add_id + "_source",
-                lb=-1 * baseline_flux,  # Set to exactly the lost flux from above!
+                lb=-abs(baseline_flux),  # Set to exactly the lost flux from above!
                 ub=0
             )
             print(f"New reaction: {source.id}\n\t{source.reaction}\t\t{source.bounds}")
@@ -184,7 +181,7 @@ def add_many_source_and_sink(rxn_id, to_add_ids, to_sink_ids, model=model):
                 model.metabolites.get_by_id(to_sink_id),
                 type="sink",
                 reaction_id=to_sink_id + "_sink",
-                ub=baseline_flux,  # Set to exactly the lost flux from above!
+                ub=abs(baseline_flux),  # Set to exactly the lost flux from above!
                 lb=0
             )
             print(f"New reaction: {sink.id}\n\t{sink.reaction}\t\t{sink.bounds}")
@@ -223,23 +220,18 @@ def add_sources(rxn_id, metabolite_ids, model=model):
     essential_rxn = model.reactions.get_by_id(rxn_id)
     with model:
         model.reactions.get_by_id("EX_glc").bounds = (-5.44, 0)
+        _, baseline_flux = check_essential_rxn(rxn_id, model=model)
+
         essential_rxn.knock_out()
-        
         for metabolite_id in metabolite_ids:
-            metabolite = model.metabolites.get_by_id(metabolite_id)
             source = model.add_boundary(
                 model.metabolites.get_by_id(metabolite_id),
                 type="sink",
                 reaction_id=metabolite_id + "_source",
-                lb=-1 * baseline_flux,  # Set to exactly the lost flux from above!
-                ub=0
+                lb=-abs(baseline_flux),  # cap at the flux lost by the knockout
+                ub=0,
             )
             print(f"New reaction: {source.id}\n\t{source.reaction}\t\t{source.bounds}")
+
         sol = model.optimize()
-        print(f"Growth rate with new reaction: {sol.objective_value:.2f} 1/hr")
-        print()
-            
-            
-            
-        sol = model.optimize()
-        print(f"Growth rate {sol.objective_value:.4f} 1/hr")
+        print(f"Growth rate with new reactions: {sol.objective_value:.4f} 1/hr\n")
