@@ -25,6 +25,9 @@ jobs:
   snapshot:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write # to post/update the report comment
     steps:
       - uses: actions/checkout@v4
 
@@ -43,8 +46,56 @@ jobs:
             --filename memote-report/index.html
 
       - name: Upload report
+        id: upload
         uses: actions/upload-artifact@v4
         with:
           name: memote-report
           path: memote-report/index.html
           retention-days: 90
+
+      - name: Summarize score
+        id: score
+        run: |
+          # The snapshot HTML embeds the results JSON, including the total score (0-1)
+          score=$(grep -o '"total_score":[0-9.eE-]*' memote-report/index.html | head -1 | cut -d: -f2)
+          if [ -n "$score" ]; then
+            pct=$(awk -v s="$score" 'BEGIN { printf "%.1f%%", s * 100 }')
+          else
+            pct="unavailable"
+          fi
+          echo "pct=$pct" >> "$GITHUB_OUTPUT"
+          {
+            echo "## memote report"
+            echo "**Total score:** $pct"
+            echo ""
+            echo "[Download the HTML report](${{ steps.upload.outputs.artifact-url }}) (zip; open \`index.html\`)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Comment on PR
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/github-script@v7
+        env:
+          SCORE: ${{ steps.score.outputs.pct }}
+          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+        with:
+          script: |
+            const marker = '<!-- memote-report -->';
+            const sha = context.payload.pull_request.head.sha.slice(0, 7);
+            const body = [
+              marker,
+              '### memote report',
+              `**Total score:** ${process.env.SCORE} (commit ${sha})`,
+              '',
+              `[Download the HTML report](${process.env.ARTIFACT_URL}) (zip; open \`index.html\`).`,
+            ].join('\n');
+
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+            const existing = comments.find(c => c.user.type === 'Bot' && c.body.includes(marker));
+
+            if (existing) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }
