@@ -523,7 +523,7 @@ wheels = [
 [[package]]
 name = "gem2cue"
 version = "0.1.dev0"
-source = { git = "https://github.com/C-CoMP-STC/GEM2CUE.git#a494c55e3fa2d5a0e47ee2fbc4173b734709cb3a" }
+source = { git = "https://github.com/C-CoMP-STC/GEM2CUE.git?branch=remove-classes#a2c13cfb377f0bd6019c4eaf677e4e93a53c09cc" }
 
 [[package]]
 name = "gitdb"
@@ -1808,7 +1808,7 @@ dev = [
 requires-dist = [
     { name = "altair", specifier = ">=6.2.1" },
     { name = "cobra", specifier = "==0.29.0" },
-    { name = "gem2cue", git = "https://github.com/C-CoMP-STC/GEM2CUE.git" },
+    { name = "gem2cue", git = "https://github.com/C-CoMP-STC/GEM2CUE.git?branch=remove-classes" },
     { name = "gitpython", specifier = ">=3.1.45" },
     { name = "ipykernel", specifier = ">=7.1.0" },
     { name = "macaw", git = "https://github.com/Devlin-Moyer/macaw.git?rev=main" },

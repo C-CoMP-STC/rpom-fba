@@ -32,7 +32,8 @@ dependencies = [
 ]
 
 [tool.uv.sources]
-gem2cue = { git = "https://github.com/C-CoMP-STC/GEM2CUE.git" }
+# remove-classes has the function-based API (get_c_ex_rxns, calculate_cue, ...) used by experiments/ and figures/
+gem2cue = { git = "https://github.com/C-CoMP-STC/GEM2CUE.git", branch = "remove-classes" }
 macaw = { git = "https://github.com/Devlin-Moyer/macaw.git", rev = "main" }
 
 [tool.pytest.ini_options]
