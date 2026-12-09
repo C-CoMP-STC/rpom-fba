@@ -39,3 +39,21 @@ macaw = { git = "https://github.com/Devlin-Moyer/macaw.git", rev = "main" }
 testpaths = ["tests"]
 # test_yield.py is an analysis script (no test functions) with a stale import; revisit in Phase 2
 addopts = "--ignore=tests/test_yield.py"
+
+[dependency-groups]
+dev = [
+    "pre-commit>=4.7.0",
+    "ruff==0.17.6",
+]
+
+[tool.ruff]
+target-version = "py311"
+# Notebooks are excluded until the Phase 4 cleanup; revisit then.
+extend-exclude = ["*.ipynb"]
+# Apply excludes even when pre-commit passes file paths explicitly
+force-exclude = true
+
+[tool.ruff.lint]
+# Core error-catching rules only (pyflakes + syntax/statement errors).
+# Formatting (`ruff format`) is deferred to a single repo-wide commit after Phase 4.
+select = ["E4", "E7", "E9", "F"]

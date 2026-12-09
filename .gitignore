@@ -4,6 +4,7 @@ __pycache__
 .*
 !.github/
 !.gitignore
+!.pre-commit-config.yaml
 ~$*.xlsx
 notes.txt
 data/MetaNetX_e_chem_xref.tsv
