@@ -18,6 +18,7 @@ dependencies = [
     "molmass>=2025.9.4",
     "openpyxl>=3.1.5",
     "pandas==2.0.3",
+    "pandera<0.24",
     "parse>=1.20.2",
     "pint>=0.25.2",
     "plotly>=6.4.0",
@@ -33,3 +34,8 @@ dependencies = [
 [tool.uv.sources]
 gem2cue = { git = "https://github.com/C-CoMP-STC/GEM2CUE.git" }
 macaw = { git = "https://github.com/Devlin-Moyer/macaw.git", rev = "main" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# test_yield.py is an analysis script (no test functions) with a stale import; revisit in Phase 2
+addopts = "--ignore=tests/test_yield.py"

@@ -2,6 +2,8 @@
 scraps
 __pycache__
 .*
+!.github/
+!.gitignore
 ~$*.xlsx
 notes.txt
 data/MetaNetX_e_chem_xref.tsv

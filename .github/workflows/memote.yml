@@ -1,0 +1,50 @@
+name: memote report
+
+# Report-only: memote scores are informational and never fail the build.
+# Model correctness is gated by the pytest suite (see ci.yml).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "model/**"
+      - "model_building/**"
+      - ".github/workflows/memote.yml"
+  pull_request:
+    paths:
+      - "model/**"
+      - "model_building/**"
+      - ".github/workflows/memote.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: memote-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.11"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Generate memote snapshot report
+        run: |
+          mkdir -p memote-report
+          uv run --frozen memote report snapshot model/Rpom_05.xml \
+            --filename memote-report/index.html
+
+      - name: Upload report
+        uses: actions/upload-artifact@v4
+        with:
+          name: memote-report
+          path: memote-report/index.html
+          retention-days: 90
