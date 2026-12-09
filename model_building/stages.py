@@ -5,7 +5,6 @@ import pickle
 import warnings
 import networkx as nx
 import pandas as pd
-import numpy as np
 from pathlib import Path
 
 import git
@@ -19,7 +18,7 @@ from cobra.core.model import Model
 from cobra.core.reaction import Reaction
 from cobra.flux_analysis import flux_variability_analysis
 from cobra.io import read_sbml_model, write_sbml_model, save_json_model
-from macaw.main import dead_end_test, dilution_test, diphosphate_test, duplicate_test, loop_test
+from macaw.main import diphosphate_test
 from pyvis.network import Network
 
 from model_building.biomass import (add_ecoli_core_biomass_to_model,
@@ -27,8 +26,8 @@ from model_building.biomass import (add_ecoli_core_biomass_to_model,
                                     add_hwa_biomass_to_model)
 from model_building.metabolites.metabolites import ADDED_METABOLITES
 from model_building.uptake_rxns import add_uptake_reactions, get_uptake_data
-from utils.cobra_utils import get_or_create_exchange, set_active_bound
-from utils.network import model_to_network
+from model_building import validation
+from utils.cobra_utils import get_or_create_exchange
 
 STAGE_REGISTRY = {}
 
@@ -72,7 +71,7 @@ class MetaData(Stage):
             repo = git.Repo(search_parent_directories=True)
             sha = repo.head.object.hexsha
             return sha
-        except:
+        except Exception:
             return None
 
 
@@ -158,7 +157,7 @@ class RemoveMetabolites(Stage):
         # Collect metabolites from all files
         mets_to_remove = []
         for path in params:
-            for filepath in root.glob(path):
+            for filepath in sorted(root.glob(path)):  # sorted: apply files in a stable order
                 with open(filepath, "r") as f:
                     met_ids = json.load(f)
                     for met_id in met_ids:
@@ -189,7 +188,7 @@ class AddReactions(Stage):
         # Collect reactions from all files
         reactions_to_add = []
         for path in params:
-            for filepath in root.glob(path):
+            for filepath in sorted(root.glob(path)):  # sorted: apply files in a stable order
                 with open(filepath, "r") as f:
                     reactions_to_add += json.load(f)
 
@@ -255,7 +254,7 @@ class RemoveReactions(Stage):
         # Collect reactions from all files
         reactions_to_remove = []
         for path in params:
-            for filepath in root.glob(path):
+            for filepath in sorted(root.glob(path)):  # sorted: apply files in a stable order
                 with open(filepath, "r") as f:
                     reactions_to_remove += json.load(f)
 
@@ -277,7 +276,7 @@ class ModifyReactions(Stage):
         # Collect reactions to modify from all files
         reactions_to_change = []
         for path in params:
-            for filepath in root.glob(path):
+            for filepath in sorted(root.glob(path)):  # sorted: apply files in a stable order
                 with open(filepath, "r") as f:
                     reactions_to_change += json.load(f)
 
@@ -614,11 +613,8 @@ class DeadEnds(Stage):
         print("Dead-end test... (Ctrl+C to skip)")
         test_finished = False
         try:
-            with model:
-                for exchange in model.exchanges:
-                    exchange.bounds = (-100, 1000)
-                reaction_df, edgelist = dead_end_test(model, verbose=0)
-                test_finished = True
+            reaction_df, edgelist = validation.macaw_dead_ends(model)
+            test_finished = True
         except KeyboardInterrupt:
             print("Dead-end test interrupted. Skipping.")
 
@@ -705,7 +701,7 @@ class LogMACAW(Stage):
         print("Running loop test... (Ctrl+C to skip)")
         test_finished = False
         try:
-            reaction_df, edgelist = loop_test(model, verbose=1)
+            reaction_df, edgelist = validation.macaw_loops(model, verbose=1)
             test_finished = True
         except KeyboardInterrupt:
             # Loop test takes a long time - building in a lazy escape hatch
@@ -748,193 +744,36 @@ class LogMACAW(Stage):
 @register_stage
 class CheckCompartments(Stage):
     def process(self, model: Model, params: object) -> Model:
-        found_errors = False
-        for metabolite in model.metabolites:
-            compartment_tag = metabolite.id[-2]
-            if compartment_tag != metabolite.compartment:
-                print(f"\033[91mCompartment tag {metabolite.id[-3:]} for metabolite with ID {metabolite.id} does not match internal value ({metabolite.compartment})!\033[0m")
-                found_errors = True
-        
-        if not found_errors:
+        mismatches = validation.compartment_mismatches(model)
+        for m in mismatches:
+            print(f"\033[91mCompartment tag [{m.tag}] for metabolite with ID {m.metabolite} does not match internal value ({m.compartment})!\033[0m")
+
+        if not mismatches:
             print("\033[92mAll metabolite ID compartment tags match internally stored compartments.\033[0m")
-            
+
         return model
+
 
 @register_stage
 class SanityChecks(Stage):
     def process(self, model: Model, params: object) -> Model:
-        # Check growth rates on glucose, acetate
         print("Running sanity checks...")
-        for substrate in ["EX_glc", "EX_ac"]:
-            with model:
-                ex_substrate = model.reactions.get_by_id(substrate)
 
-                # Heena: Change uptake for glucose to 5 mmol
-                if substrate == "EX_glc":
-                    ex_substrate.lower_bound = -5.44
-                    growth_rate = model.optimize().objective_value
-                    print(f"Growth rate on 5 mmol/gDCW/hr {substrate}: {growth_rate:.4f} h^-1")
-                else:
-                    ex_substrate.lower_bound = -15  # this is the max uptake for nutrient. lower bound is producing
-                    growth_rate = model.optimize().objective_value
-                    print(f"Growth rate on 10 mmol/gDCW/hr {substrate}: {growth_rate:.4f} h^-1")
-        
-        # Check that biomass, ATP cannot be generated without carbon
-        with model:
-            # Set all carbon sources to 0
-            for ex in model.exchanges:
-                if "C" in list(ex.metabolites)[0].formula:
-                    ex.lower_bound = 0
-                    ex.upper_bound = 0
-            
-            # Set maintenance flux to 0
-            atpm = model.reactions.get_by_id("ATPM")
-            atpm.bounds = (0, 0)
-            
-            # Check biomass production
-            with model:
-                sol = model.optimize()
-                if sol.objective_value > 0:
-                    print(f"\033[91mBiomass production is possible without carbon sources! (flux = {sol.objective_value:.2f})\033[0m")
-                else:
-                    print(f"\033[92mBiomass production is not possible without carbon sources. (flux = {sol.objective_value:.2f})\033[0m")
+        # Check growth rates on glucose, acetate
+        for condition, exchange_bounds in validation.GROWTH_CONDITIONS.items():
+            rate = validation.growth_rate(model, exchange_bounds)
+            uptake = ", ".join(f"{ex} >= {lb}" for ex, lb in exchange_bounds.items())
+            print(f"Growth rate on {condition} ({uptake} mmol/gDCW/hr): {rate:.4f} h^-1")
 
-            # Check ATP production
-            with model:
-                atp_sink = model.add_boundary(
-                    model.metabolites.get_by_id("ATP[c]"),
-                    type="sink",
-                    reaction_id="ATP-sink",
-                    lb= 0,
-                    ub= 1000,)
-                model.objective = atp_sink
-                sol = model.optimize()
-                if sol.objective_value > 0:
-                    print(f"\033[91mATP production is possible without carbon sources!  (flux = {sol.objective_value:.2f})\033[0m")
-                else:
-                    print(f"\033[92mATP production is not possible without carbon sources. (flux = {sol.objective_value:.2f})\033[0m")
-        
-            # Check ATPM
-            with model:
-                atpm.bounds = (0, 1000)
-                model.objective = atpm
-                sol = model.optimize()
-                if sol.objective_value > 0:
-                    print(f"\033[91mATPM can sustain flux without carbon sources! (flux = {sol.objective_value:.2f})\033[0m")
-                    for rxn in sol.fluxes[sol.fluxes != 0].index:
-                        print(f"\t{rxn}: {sol.fluxes[rxn]:.2f}\n\t\t{model.reactions.get_by_id(rxn).reaction}")
-                else:
-                    print(f"\033[92mATPM cannot sustain flux without carbon sources. (flux = {sol.objective_value:.2f})\033[0m")
-            
-            # Check NADH sink
-            with model:
-                nadh_sink = model.add_boundary(
-                    model.metabolites.get_by_id("NADH[c]"),
-                    type="sink",
-                    reaction_id="NADH-sink",
-                    lb= 0,
-                    ub= 1000,)
-                model.objective = nadh_sink
-                sol = model.optimize()
-                if sol.objective_value > 0:
-                    print(f"\033[91mNADH can be produced without carbon sources! (flux = {sol.objective_value:.2f})\033[0m")
-                else:
-                    print(f"\033[92mNADH cannot be produced without carbon sources. (flux = {sol.objective_value:.2f})\033[0m")
-
-            # Check NADPH sink
-            with model:
-                nadph_sink = model.add_boundary(
-                    model.metabolites.get_by_id("NADPH[c]"),
-                    type="sink",
-                    reaction_id="NADPH-sink",
-                    lb= 0,
-                    ub= 1000,)
-                model.objective = nadph_sink
-                sol = model.optimize()
-                if sol.objective_value > 0:
-                    print(f"\033[91mNADPH can be produced without carbon sources! (flux = {sol.objective_value:.2f})\033[0m")
-                else:
-                    print(f"\033[92mNADPH cannot be produced without carbon sources. (flux = {sol.objective_value:.2f})\033[0m")
-            
-            # Check FADH2 sink
-            with model:
-                fadh2_sink = model.add_boundary(
-                    model.metabolites.get_by_id("FADH2[c]"),
-                    type="sink",
-                    reaction_id="FADH2-sink",
-                    lb= 0,
-                    ub= 1000,)
-                model.objective = fadh2_sink
-                sol = model.optimize()
-                if sol.objective_value > 0:
-                    print(f"\033[91mFADH2 can be produced without carbon sources! (flux = {sol.objective_value:.2f})\033[0m")
-                else:
-                    print(f"\033[92mFADH2 cannot be produced without carbon sources. (flux = {sol.objective_value:.2f})\033[0m")
-
-
-            # Check oxidizing NADH
-            with model:
-                nadhm = Reaction("NADHM", lower_bound=0, upper_bound=1000)
-                nadhm.add_metabolites(
-                    {
-                        model.metabolites.get_by_id("NADH[c]"): -2,
-                        model.metabolites.get_by_id("PROTON[c]") : -2,
-                        model.metabolites.get_by_id("OXYGEN-MOLECULE[c]"): -1,
-                        model.metabolites.get_by_id("NAD[c]"): 2,
-                        model.metabolites.get_by_id("WATER[c]"): 2
-                    }
-                )
-                model.add_reactions([nadhm])
-                model.objective = nadhm
-
-                sol = model.optimize()
-                if sol.objective_value > 0:
-                    print(f"\033[91mNADH can be oxidized without carbon sources! (flux = {sol.objective_value:.2f})\033[0m")
-                else:
-                    print(f"\033[92mNADH cannot be oxidized without carbon sources. (flux = {sol.objective_value:.2f})\033[0m")
-            
-            # Check oxidizing NADPH
-            with model:
-                nadphm = Reaction("NADHM", lower_bound=0, upper_bound=1000)
-                nadphm.add_metabolites(
-                    {
-                        model.metabolites.get_by_id("NADPH[c]"): -2,
-                        model.metabolites.get_by_id("PROTON[c]") : -2,
-                        model.metabolites.get_by_id("OXYGEN-MOLECULE[c]"): -1,
-                        model.metabolites.get_by_id("NADP[c]"): 2,
-                        model.metabolites.get_by_id("WATER[c]"): 2
-                    }
-                )
-                model.add_reactions([nadphm])
-                model.objective = nadphm
-
-                sol = model.optimize()
-                if sol.objective_value > 0:
-                    print(f"\033[91mNADPH can be oxidized without carbon sources! (flux = {sol.objective_value:.2f})\033[0m")
-                else:
-                    print(f"\033[92mNADPH cannot be oxidized without carbon sources. (flux = {sol.objective_value:.2f})\033[0m")
-            
-            # FADH2
-            with model:
-                fadh2m = Reaction("FADH2M", lower_bound = 0, upper_bound= 1000)
-                fadh2m.add_metabolites(
-                    {
-                        model.metabolites.get_by_id("FADH2[c]"): -2,
-                        model.metabolites.get_by_id("OXYGEN-MOLECULE[c]"): -1,
-                        model.metabolites.get_by_id("FAD[c]"): 2,
-                        model.metabolites.get_by_id("PROTON[c]"): 2,
-                        model.metabolites.get_by_id("WATER[c]"): 2
-                    }
-                )
-                model.add_reactions([fadh2m])
-                model.objective = fadh2m
-
-                sol = model.optimize()
-                if sol.objective_value > 0:
-                    print(f"\033[91mFADH2 can be oxidized without carbon sources! (flux = {sol.objective_value:.2f})\033[0m")
-                else:
-                    print(f"\033[92mFADH2 cannot be oxidized without carbon sources. (flux = {sol.objective_value:.2f})\033[0m")
-
+        # Check that biomass, ATP, reducing equivalents etc. cannot be generated without carbon
+        for check in validation.CARBON_FREE_CHECKS:
+            flux, nonzero = validation.carbon_free_flux(model, check)
+            if flux > validation.FLUX_TOL:
+                print(f"\033[91m{check} is possible without carbon sources! (flux = {flux:.2f})\033[0m")
+                for rxn_id, v in nonzero.items():
+                    print(f"\t{rxn_id}: {v:.2f}\n\t\t{model.reactions.get_by_id(rxn_id).reaction}")
+            else:
+                print(f"\033[92m{check} is not possible without carbon sources. (flux = {flux:.2f})\033[0m")
 
         return model
 
@@ -960,11 +799,8 @@ class NetworkChecks(Stage):
         # Create the directory if it doesn't exist
         Path(params["outdir"]).mkdir(parents=True, exist_ok=True)
 
-        # Create graph representation of model
-        g = model_to_network(model)
-
-        # Get number of connected components and warn if there are >1.
-        components = list(nx.connected_components(g))
+        # Graph representation of model and its connected components (largest first)
+        g, components = validation.connected_components(model)
 
         if len(components) == 1:
             print("\033[92mNetwork has one connected component.\033[0m")
