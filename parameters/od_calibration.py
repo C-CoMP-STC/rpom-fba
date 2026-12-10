@@ -112,7 +112,7 @@ def KFold_cell_count_regressor(od, cells, k=5):
             try:
                 cv_err += mean_squared_error(np.log(y_out + 1),
                                              np.log(pred + 1)) / k
-            except:
+            except Exception:
                 print(x_in)
                 print(pred)
 
@@ -140,10 +140,10 @@ def get_od_to_cell_density_calibration():
             return pickle.load(f)
 
 
-def main():
-    OUT = "parameters/conversions/od_to_cell_density.pickle"
-    DATA = "data/ODcounts_calibration.xlsx"
-    raw_data = pd.read_excel(DATA)
+def fit_calibration(data="data/ODcounts_calibration.xlsx", cue_data_file="data/clean/CUE/cue_data.csv"):
+    """Fit the OD600 -> cell density (cells/L) regressor on the calibration counts plus the
+    blank-subtracted OD/count pairs from the CUE experiment. Returns a CellDensityRegressor."""
+    raw_data = pd.read_excel(data)
     raw_data = raw_data.sort_values("OD600 (1-cm)")
 
     od = raw_data['OD600 (1-cm)'].values
@@ -153,7 +153,7 @@ def main():
     all_od = od
     all_density = density
 
-    cue_data = pd.read_csv("data/clean/CUE/cue_data.csv")
+    cue_data = pd.read_csv(cue_data_file)
     conditions = cue_data[["Initial_C_Glucose",
                         "Initial_C_Acetate"]].drop_duplicates()
     blank_OD = cue_data[
@@ -187,6 +187,12 @@ def main():
         all_density = np.concatenate([all_density, df["Value_count"].values])
 
     best_reg, _, _ = KFold_cell_count_regressor(all_od.reshape(-1, 1), all_density.reshape(-1, 1))
+    return best_reg
+
+
+def main():
+    OUT = "parameters/conversions/od_to_cell_density.pickle"
+    best_reg = fit_calibration()
 
     print("Fit regressor with parameters:")
     print(f"\ta = {best_reg.a}")
@@ -202,4 +208,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    # Run main() via the module so the pickle records the class as
+    # parameters.od_calibration.CellDensityRegressor, not __main__.CellDensityRegressor
+    # (which can't be unpickled from anywhere else).
+    from parameters.od_calibration import main as _main
+    _main()

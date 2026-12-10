@@ -25,6 +25,8 @@ uv run memote report snapshot model/Rpom_05.xml --filename out/memote.html
 
 Most tests check the committed model `model/Rpom_05.xml`, using the session-scoped `model` fixture in `tests/conftest.py`. A test that changes the model must do so inside `with model:`. `tests/test_build_reproducibility.py` (marked `slow`) rebuilds the model from `Rpom_05_hwa.json` without the report-only stages and diffs it against the committed model (`tests/model_comparison.py`). If a change to the model is intended, rebuild and commit `model/Rpom_05.xml` in the same change.
 
+MACAW's loop test gives different results after any earlier `optimize()` on the same model object. The MACAW tests therefore use the `unsolved_model` fixture, a fresh load, rather than the shared `model`. `tests/test_analyses.py` holds smoke tests for dFBA, CUE/BGE, uptake-rate fitting, growth-rate fitting and the OD calibration.
+
 Validation logic lives in `model_building/validation.py` and is shared by the report-only pipeline stages (`SanityChecks`, `CheckCompartments`, `NetworkChecks`, `DeadEnds`, `LogMACAW`) and by the tests. Put new checks there, not inline in a stage. The MACAW dead-end and loop tests and the connectivity test compare against allowlists in `tests/known_issues/*.json`. They fail when a reaction not on the list is flagged, and warn when a listed reaction is no longer flagged. Regenerate the lists only after reviewing that the change is expected.
 
 `tests/test_yield.py` and `tests/reaction_essentiality.py` are analysis scripts and are not collected by pytest. CI (`.github/workflows/ci.yml`) runs pytest; `.github/workflows/memote.yml` posts a report-only memote score on PRs.
@@ -59,6 +61,8 @@ ID conventions: reaction and metabolite IDs are BioCyc/MetaCyc style (e.g. `PYRU
 - `model/`: built models. `Rpom_05.xml` is the focal model used by the tests, notebooks and analyses.
 - `data/`: raw and cleaned experimental data (drawdown and growth curves from Schroer et al. 2023; CUE, transcriptomics and proteomics from Cooper et al., in prep). `data/cleaning/` holds the cleaning scripts and `data/media/` the medium definitions.
 - `parameters/`: fits of growth rates, logistic growth, uptake kinetics (Michaelis–Menten) and the OD-to-cell-density calibration. The outputs are JSON files used by `experiments/` and the tests.
-- `experiments/`: dFBA (`fast_dFBA.py`, which includes `MichaelisMentenBounds`) and carbon-use efficiency (CUE) analyses. The author describes this directory as over-engineered.
+- `experiments/`: dFBA and carbon-use efficiency (CUE) analyses. The author describes this directory as over-engineered.
+  - `fast_dFBA.py`: `dFBA()` with `ConstantBounds` works. Its listeners (the per-step CUE/BGE/shadow-price/growth recorders) are currently broken: the module-level `bound_and_optimize` calls an undefined `bound`.
+  - `carbon_efficiency.py`: computes CUE and BGE for one FBA solution. It uses gem2cue's lower-level functions, because `get_c_ex_rxn_fluxes` on the pinned `remove-classes` branch (`a2c13cf`) is broken. Biomass carbon (about 33.15 mmol C/gDCW) comes from expanding the lumped biomass pseudo-metabolites (`PROTEIN[c]`, ...), which have no formula.
 - `utils/`: shared helpers. `cobra_utils.py` has `get_or_create_exchange` and `set_active_bound`; there are also BioCyc API helpers, network conversion, Escher maps, and `pint` units (`utils/units.u`).
 - `notebooks/`, `figures/`, `multiscale/`: exploratory Jupyter and marimo notebooks. Many are stale and depend on hardcoded model paths.
