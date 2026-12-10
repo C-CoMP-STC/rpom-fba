@@ -17,13 +17,14 @@ def test_no_new_disconnected_reactions(model):
                        "outside the main network component")
 
 
-def test_no_new_dead_ends(model):
-    results, _ = validation.macaw_dead_ends(model)
+def test_no_new_dead_ends(unsolved_model):
+    results, _ = validation.macaw_dead_ends(unsolved_model)
     known_issues.check("dead_ends", validation.flagged_reactions(results, "dead_end_test"),
                        "flagged by the MACAW dead-end test")
 
 
-def test_no_new_loops(model):
-    results, _ = validation.macaw_loops(model)
+def test_no_new_loops(unsolved_model):
+    # Uses a never-optimized model: loop flags depend on solver history (see conftest.py)
+    results, _ = validation.macaw_loops(unsolved_model)
     known_issues.check("loops", validation.flagged_reactions(results, "loop_test"),
                        "flagged by the MACAW loop test")
